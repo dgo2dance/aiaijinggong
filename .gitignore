@@ -1,0 +1,8 @@
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+venv/
+# 共享日K预取缓存（每日 CI 重新拉，不入库）
+cache/kline/
+prefetch_output.txt

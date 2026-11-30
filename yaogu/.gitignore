@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.env
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+outputs/*
+!outputs/.gitkeep
+cache/*
+!cache/.gitkeep
+scan_output.txt

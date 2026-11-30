@@ -10,6 +10,12 @@ import requests
 import pandas as pd
 from typing import Optional
 import os
+import sys
+
+# 仓库根目录入 path：让 zhushenglang / yaogu 都能 import 到 common（共享日K缓存）
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -114,7 +120,19 @@ def get_kline_akshare(code: str, days: int = 300) -> Optional[pd.DataFrame]:
 
 
 def get_kline(code: str, days: int = 300) -> Optional[pd.DataFrame]:
-    """获取日K线：新浪 → 腾讯 → akshare 三级 fallback"""
+    """获取日K线：共享缓存 → 新浪 → 腾讯 → akshare
+
+    共享缓存由 `python3 -m common.prefetch` 预取（同一次 CI 运行里主升浪/妖股各扫一遍，
+    只请求一次行情）；缓存未命中或任何异常都静默回源网络，行为与原逻辑一致。
+    """
+    try:
+        from common.kline_store import get as _cached_get
+        hit = _cached_get(code, days)
+        if hit is not None:
+            return hit
+    except Exception:
+        pass
+
     # 1. 新浪接口
     symbol = _to_sina_symbol(code)
     url = (

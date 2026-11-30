@@ -51,11 +51,25 @@ jobs:
             echo "PUSHPLUS_TOKEN is set (length: ${#PUSHPLUS_TOKEN})"
           fi
 
+      # 共享行情缓存：一次预取全市场日K，主升浪(zhushenglang)与妖股(yaogu)两个扫描器共用，
+      # 避免同一次 CI 里把同一批行情请求两遍。命中则 get_kline 直接读缓存。
+      - name: "Prefetch shared daily klines"
+        run: python3 -m common.prefetch --days 200 --workers 16 2>&1 | tee prefetch_output.txt
+        continue-on-error: true
+
       - name: "Run pattern scanner"
         id: scan
         run: |
           cd zhushenglang
           python3 -m src.scanner --pool "${{ github.event.inputs.pool || 'sina' }}" --limit "${{ github.event.inputs.limit || '0' }}" --workers 12 --min-score 50 --push --out "outputs/aiai_pattern_scan_$(date '+%Y%m%d_%H%M').csv" 2>&1 | tee scan_output.txt
+        continue-on-error: true
+
+      # 妖股捕获：首板引爆 → 洗盘 → 二波启动 状态机，五张清单全推 /api/yaogu/push
+      - name: "Run yaogu capture scanner"
+        id: yaogu
+        run: |
+          cd yaogu
+          python3 -m src.scanner --pool "${{ github.event.inputs.pool || 'sina' }}" --limit "${{ github.event.inputs.limit || '0' }}" --workers 16 --days 200 --push-site 2>&1 | tee scan_output.txt
         continue-on-error: true
 
       - name: "Generate HTML report"
@@ -73,11 +87,17 @@ jobs:
         run: cd zhushenglang && python3 update_index.py
         continue-on-error: true
 
+      - name: "Generate yaogu HTML report"
+        run: cd yaogu && python3 -m src.report && python3 update_index.py
+        continue-on-error: true
+
       - name: "Copy reports to root docs for GitHub Pages"
         run: |
           mkdir -p docs
           cp zhushenglang/docs/aiai_report_*.html docs/ 2>/dev/null || true
           cp zhushenglang/docs/index.html docs/ 2>/dev/null || true
+          cp yaogu/docs/yaogu_report_*.html docs/ 2>/dev/null || true
+          cp yaogu/docs/yaogu.html docs/ 2>/dev/null || true
           ls -la docs/
         continue-on-error: true
 
@@ -85,7 +105,7 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "GitHub Actions Bot"
-          git add docs/ zhushenglang/docs/ zhushenglang/outputs/ zhushenglang/cache/ || true
+          git add docs/ zhushenglang/docs/ zhushenglang/outputs/ zhushenglang/cache/ yaogu/docs/ yaogu/outputs/ yaogu/cache/ || true
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
@@ -101,7 +121,10 @@ jobs:
         with:
           name: scan-results-${{ github.run_number }}
           path: |
+            prefetch_output.txt
             zhushenglang/scan_output.txt
             zhushenglang/outputs/*.csv
+            yaogu/scan_output.txt
+            yaogu/outputs/*
             docs/*.html
           retention-days: 30
