@@ -15,7 +15,7 @@ import requests
 DEFAULT_URL = "https://etf.vosi.cc/api/yaogu/push"
 TOKEN = "yg_314a3cb0b495a1b531590ecee3bfe7c9"
 
-MAX_ITEMS = 500          # 每张清单推送上限（五张合计最多 2500 行）
+MAX_ITEMS = 1500         # 每张清单推送上限（stats 不截断，需 ≥ 各阶段真实只数，避免徽标/行数不一致）
 STAGES = ["A", "B", "C", "W", "X"]
 
 
